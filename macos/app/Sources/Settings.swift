@@ -26,7 +26,8 @@ private let sections: [(SettingsText, String)] = [
     (.init("Text Input", "Ввод текста"), "text.cursor"), (.init("Voice Commands", "Голосовые команды"), "waveform"),
     (.init("AI Cleanup", "Очистка с ИИ"), "sparkles"), (.init("History", "История"), "clock"),
     (.init("Performance", "Производительность"), "gauge.medium"), ("API", "network"),
-    (.init("Diagnostics", "Диагностика"), "stethoscope"), (.init("Advanced", "Дополнительно"), "slider.horizontal.3")
+    (.init("Diagnostics", "Диагностика"), "stethoscope"), (.init("Advanced", "Дополнительно"), "slider.horizontal.3"),
+    (.init("Dictionary", "Словарь"), "character.book.closed"), (.init("Evaluation", "Оценка качества"), "checkmark.waveform")
 ]
 
 private let modifierKeys: [(NSEvent.ModifierFlags, Int, String)] = [
@@ -165,7 +166,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
     private let message = SettingsMessage(wrappingLabelWithString: "")
     private let status = NSTextField(wrappingLabelWithString: "")
     private let metrics = NSTextField(wrappingLabelWithString: "")
-    private let history = NSTextField(wrappingLabelWithString: "")
+    private let history = NSStackView()
+    private lazy var dictionary = DictionaryPane(directory: historyURL.deletingLastPathComponent())
+    private let review = NSStackView()
+    private let footer = NSStackView()
     private let microphone = NSPopUpButton()
     private let login = NSButton()
     private let language = NSComboBox()
@@ -218,6 +222,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         window.center()
         buildWindow(window.contentView!)
         buildPages()
+        for (control, _) in checks.values { control.target = self; control.action = #selector(updateFooter) }
+        for menu in Array(menus.values) + [microphone] { menu.target = self; menu.action = #selector(updateFooter) }
+        for field in strings.values.map({ $0.0 }) + numbers.values.map({ $0.field }) {
+            NotificationCenter.default.addObserver(self, selector: #selector(updateFooter),
+                                                   name: NSControl.textDidChangeNotification, object: field)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(languageChosen),
+                                               name: NSComboBox.selectionDidChangeNotification, object: language)
         sidebar.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         reloadDraft()
         NotificationCenter.default.addObserver(self, selector: #selector(interfaceLanguageDidChange),
@@ -319,7 +331,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         save.keyEquivalentModifierMask = .command
         save.bezelColor = .controlAccentColor
         if #available(macOS 26, *) { save.tintProminence = .primary }
-        let footer = NSStackView(views: [button(.init("Discard Changes", "Отменить изменения"), #selector(discard)), save])
+        footer.addArrangedSubview(button(.init("Discard Changes", "Отменить изменения"), #selector(discard)))
+        footer.addArrangedSubview(save)
         footer.spacing = 8
         message.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         message.textColor = .secondaryLabelColor
@@ -363,6 +376,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
     func tableViewSelectionDidChange(_ notification: Notification) {
         if tabs.tabViewItems.indices.contains(sidebar.selectedRow) {
             tabs.selectTabViewItem(at: sidebar.selectedRow)
+            let host = tabs.selectedTabViewItem?.view
+            host?.subviews.compactMap { $0 as? NSScrollView }.first?.documentView?.scroll(.zero)
+            if sidebar.selectedRow == 11 { dictionary.refresh(russian: usesRussian) }
+            if sidebar.selectedRow == 12 { refreshEvaluation() }
             if sidebar.selectedRow == 0 { refreshLanguageChoices() }
             if sidebar.selectedRow == 10 { refreshWeights() }
         }
@@ -544,6 +561,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         var general = group()
         entry(general, .init("Model File", "Файл модели"), "model", file: true)
         general.addArrangedSubview(button(.init("Models in This Folder…", "Модели в этой папке…"), #selector(selectInstalledModel(_:))))
+        entry(general, .init("Live Model", "Модель при диктовке"), "live_model", file: true)
+        note(general, .init("Leave blank to use the same model for live and final text.", "Оставьте поле пустым, чтобы использовать основную модель и во время речи."))
         language.identifier = .init("language")
         language.isEditable = true
         language.completes = true
@@ -562,7 +581,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         general.addArrangedSubview(login)
         note(general, .init("Changes to launch at login take effect immediately in System Settings.", "Автозапуск изменяется сразу в системных настройках входа."))
 
-        supportFile(general, .init("Edit Dictionary", "Редактировать словарь"), "dictionary.json")
+
 
         var audio = page()
         microphone.identifier = .init("microphoneUID")
@@ -611,7 +630,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         number(keys, .init("Shortcut Grace Period (s)", "Ожидание сочетания, с"), "hotkey_mode_grace_seconds", 0.2, 0...1)
 
         var delivery = page()
-        menu(delivery, .init("Input Method", "Способ ввода"), "deliveryMode", [("typewrite", .init("Type Character by Character", "Посимвольный ввод")), ("paste", .init("Paste with ⌘V", "Вставка через ⌘V")), ("ax", "Accessibility (AX)")])
+        menu(delivery, .init("Input Method", "Способ ввода"), "deliveryMode", [("typewrite", .init("Type as Keystrokes", "Ввод с клавиатуры")), ("paste", .init("Paste with ⌘V", "Вставка через ⌘V")), ("ax", "Accessibility (AX)")])
         number(delivery, .init("Typing Interval (s)", "Интервал печати, с"), "typewrite_interval_seconds", 0.001, 0...1)
         note(delivery, .init("A shorter interval types faster. Set it to 0 to remove the delay.", "Меньший интервал ускоряет печать. При значении 0 текст вводится без искусственной паузы."))
         number(delivery, .init("Clipboard Restore Delay (s)", "Возврат буфера, с"), "paste_restore_delay_seconds", 0.8, 0...10)
@@ -646,11 +665,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
 
         let records = page()
         check(records, .init("Save Dictation History", "Сохранять историю диктовок"), "historyEnabled", false)
+        menu(records, .init("Keep History For", "Срок хранения"), "history_keep",
+             [("7d", .init("7 days", "7 дней")), ("1d", .init("1 day", "1 день")), ("3d", .init("3 days", "3 дня")),
+              ("14d", .init("14 days", "14 дней")), ("30d", .init("30 days", "30 дней")), ("forever", .init("Forever", "Бессрочно"))])
+        note(records, .init("Older entries are deleted automatically when history is enabled.", "При включённой истории старые записи удаляются автоматически."))
         records.addArrangedSubview(NSStackView(views: [button(.init("Show Recent Transcripts", "Показать последние записи"), #selector(showHistory)),
                                                        button(.init("Clear History…", "Очистить…"), #selector(clearHistory))]))
         supportFile(records, .init("Open history.jsonl", "Открыть history.jsonl"), "history.jsonl")
         history.identifier = .init("recentHistory")
-        history.isSelectable = true
+        history.orientation = .vertical
+        history.alignment = .leading
         fullWidth(records, history)
 
         let performance = page()
@@ -667,6 +691,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         let health = page()
         fullWidth(health, status)
         health.addArrangedSubview(NSStackView(views: [micAccess, axAccess]))
+        note(health, .init("If Accessibility is on but access is denied, remove the LocalSTT entry and add this copy again.", "Если переключатель включён, а доступа нет, удалите запись LocalSTT и добавьте эту копию заново."))
+        let path = NSTextField(wrappingLabelWithString: Bundle.main.bundlePath)
+        path.isSelectable = true
+        path.lineBreakMode = .byCharWrapping
+        fullWidth(health, path)
+        health.addArrangedSubview(button(.init("Show App in Finder", "Показать в Finder"), #selector(revealApplication)))
         health.addArrangedSubview(button(.init("Refresh Diagnostics", "Обновить диагностику"), #selector(updateDiagnostics)))
 
         var advanced = page()
@@ -677,6 +707,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         entry(advanced, .init("Whisper Model Filter", "Фильтр моделей Whisper"), "allowed_models")
         note(advanced, .init("Leave the filter blank to show all installed models. To filter the list, enter model names separated by commas.", "Пустой фильтр показывает все установленные веса. Для отбора укажите имена моделей через запятую."))
         entry(advanced, .init("Whisper Language Codes", "Коды языков Whisper"), "allowed_languages")
+        note(advanced, .init("Auto detects only the listed languages. Use auto alone for all languages.", "Автоопределение ограничено этим списком. Оставьте только auto для всех языков."))
         entry(advanced, .init("Preferred Ollama Models", "Приоритет моделей Ollama"), "preferred_ollama_cleanup_models")
         note(advanced, .init("Separate model names with commas. Put your preferred cleanup model first.", "Перечислите значения через запятую. Первой укажите предпочтительную модель очистки."))
         advanced = group()
@@ -684,6 +715,24 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         number(advanced, .init("CPU Threads", "Потоки CPU"), "threads", 4, 1...Double(max(64, ProcessInfo.processInfo.activeProcessorCount)), integer: true)
         entry(advanced, "whisper-cli", "cli", file: true)
         entry(advanced, .init("VAD Model", "Модель VAD"), "native_vad_path", file: true)
+
+        let terms = page()
+        check(terms, .init("Update Terms Daily from History", "Ежедневно обновлять словарь из истории"), "dictionary_auto_update", false)
+        note(terms, .init("Requires history. Looks for recurring names in the last seven days. Removing a term blocks automatic re-addition.", "Нужна история. Поиск частых имён идёт за последние семь дней. Удалённые термины повторно не добавляются автоматически."))
+        supportFile(terms, .init("Edit Dictionary", "Редактировать словарь"), "dictionary.json")
+        fullWidth(terms, dictionary)
+
+        let evaluation = page()
+        check(evaluation, .init("Keep Recordings for Evaluation", "Сохранять аудио для проверки"), "eval_recording", false)
+        number(evaluation, .init("Unchecked Recordings", "Непроверенные записи"), "eval_keep", 50, 1...1000, integer: true)
+        note(evaluation, .init("Audio and text stay on this Mac. The oldest unchecked recordings are removed first. Confirmed examples stay until you delete them.", "Аудио и текст хранятся на этом Mac. Сначала удаляются старые непроверенные записи. Подтверждённые примеры остаются до ручного удаления."))
+        review.orientation = .vertical
+        fullWidth(evaluation, review)
+    }
+
+    private func refreshEvaluation() {
+        review.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        fullWidth(review, EvaluationPane(store: EvaluationStore(directory: historyURL.deletingLastPathComponent()), russian: usesRussian))
     }
 
     private func list(_ text: String) -> [String] {
@@ -764,8 +813,35 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         initialValues["microphoneUID"] = uid as NSString
         refreshDevices(uid)
         updateLogin()
-        history.stringValue = ""
+        history.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        recent.removeAll()
+        if sidebar.selectedRow == 11 { dictionary.refresh(russian: usesRussian) }
+        if sidebar.selectedRow == 12 { refreshEvaluation() }
+        updateFooter()
         message.stringValue = ""
+    }
+
+    @objc private func languageChosen() {
+        DispatchQueue.main.async { [weak self] in self?.updateFooter() }
+    }
+
+    @objc private func updateFooter() {
+        var changed = shortcuts != initialShortcuts
+        for (key, field) in numbers {
+            let input = field.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = Double(input.replacingOccurrences(of: ",", with: "."))
+            if value != (initialValues[key] as? NSNumber)?.doubleValue { changed = true }
+        }
+        for (key, (field, _)) in strings {
+            if listDefaults[key] != nil {
+                let initial = initialValues[key] as? [String] ?? list(initialValues[key] as? String ?? "")
+                if list(field.stringValue) != initial { changed = true }
+            } else if field.stringValue != initialValues[key] as? String { changed = true }
+        }
+        for (key, (control, _)) in checks where (control.state == .on) != (initialValues[key] as? NSNumber)?.boolValue { changed = true }
+        for (key, menu) in menus where menu.selectedItem?.representedObject as? String != initialValues[key] as? String { changed = true }
+        if microphone.selectedItem?.representedObject as? String != initialValues["microphoneUID"] as? String { changed = true }
+        footer.isHidden = !changed
     }
 
     @objc private func discard() {
@@ -806,6 +882,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         for (key, (check, _)) in checks { values[key] = NSNumber(value: check.state == .on) }
         values["microphoneUID"] = microphone.selectedItem?.representedObject as? NSString
 
+        if let file = values["live_model"] as? String, !file.isEmpty, !validFile(file, key: "live_model") {
+            sidebar.selectRowIndexes([0], byExtendingSelection: false)
+            message.stringValue = text("Choose a readable live model or leave it blank.", "Выберите доступную модель или очистите поле.")
+            return
+        }
         if shortcuts != initialShortcuts {
             do { try applyShortcuts(shortcuts) }
             catch {
@@ -820,6 +901,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
             else if key == "microphoneUID", (value as? String) == "" { defaults.removeObject(forKey: key) }
             else { defaults.set(value, forKey: key) }
         }
+        NotificationCenter.default.post(name: Notification.Name("LocalSTT.RetentionChanged"), object: nil)
         let languageChanged = refreshInterfaceLanguage()
         reloadDraft()
         refreshDiagnostics()
@@ -829,6 +911,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
 
     private func setShortcut(_ shortcut: ModeShortcut?, _ mode: ShortcutMode) {
         shortcuts[mode] = shortcut
+        updateFooter()
         shortcutLabels[mode]?.stringValue = shortcutTitle(shortcut, usesRussian: usesRussian)
         if shortcut?.keyCode == 96 && shortcut?.modifiers == 0 { openKeyboardSettings() }
     }
@@ -895,7 +978,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
     }
 
     @objc private func chooseWeight(_ item: NSMenuItem) {
-        if let path = item.representedObject as? String { strings["model"]?.0.stringValue = path }
+        if let path = item.representedObject as? String { strings["model"]?.0.stringValue = path; updateFooter() }
     }
 
     @objc private func pickPath(_ sender: NSButton) {
@@ -907,6 +990,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
             if response == .OK, let url = panel.url {
                 self.strings[key]?.0.stringValue = url.path
                 self.strings[key]?.0.toolTip = url.path
+                self.updateFooter()
             }
         }
     }
@@ -951,7 +1035,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         }
     }
 
-    @objc private func chooseModel(_ item: NSMenuItem) { strings["ollamaModel"]?.0.stringValue = item.title }
+    @objc private func chooseModel(_ item: NSMenuItem) { strings["ollamaModel"]?.0.stringValue = item.title; updateFooter() }
 
     private func supportFile(_ stack: NSStackView, _ title: SettingsText, _ filename: String) {
         let control = button(title, #selector(openSupportFile))
@@ -972,19 +1056,39 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         }
     }
 
-    @objc private func showHistory() {
-        do {
-            let contents = try String(contentsOf: historyURL, encoding: .utf8)
-            let entries = contents.split(separator: "\n").reversed().lazy.compactMap { line -> String? in
-                guard let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                      let transcript = entry["text"] as? String else { return nil }
-                return [entry["ts"] as? String, transcript].compactMap { $0 }.joined(separator: "\n")
-            }.prefix(100)
-            history.stringValue = entries.isEmpty ? text("No saved transcripts.", "Сохранённых записей нет.") : entries.joined(separator: "\n\n")
-        } catch let error as NSError {
-            history.stringValue = error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
-                ? text("No saved transcripts.", "Сохранённых записей нет.") : error.localizedDescription
+    private var recent = [TranscriptHistory.Entry]()
+
+    @objc private func copyEntry(_ sender: AnyObject) {
+        let index = (sender as? NSButton)?.tag ?? (sender as? NSMenuItem)?.tag ?? -1
+        guard recent.indices.contains(index) else { return }
+        let board = NSPasteboard.general
+        board.clearContents()
+        if board.setString(recent[index].text, forType: .string) {
+            message.stringValue = text("Copied.", "Скопировано.")
         }
+    }
+
+    @objc private func showHistory() {
+        history.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        do {
+            recent = try TranscriptHistory(url: historyURL).recent()
+            for (index, entry) in recent.enumerated() {
+                let stamp = NSTextField(labelWithString: entry.ts ?? "")
+                stamp.textColor = .secondaryLabelColor
+                let copy = NSButton(title: text("Copy", "Скопировать"), target: self, action: #selector(copyEntry(_:)))
+                copy.tag = index
+                history.addArrangedSubview(NSStackView(views: [stamp, copy]))
+                let body = NSTextField(wrappingLabelWithString: entry.text)
+                body.lineBreakMode = .byCharWrapping
+                let menu = NSMenu()
+                let action = menu.addItem(withTitle: copy.title, action: #selector(copyEntry(_:)), keyEquivalent: "")
+                action.target = self
+                action.tag = index
+                body.menu = menu
+                fullWidth(history, body)
+            }
+            if recent.isEmpty { history.addArrangedSubview(NSTextField(labelWithString: text("No saved transcripts.", "Сохранённых записей нет."))) }
+        } catch { message.stringValue = error.localizedDescription }
     }
 
     @objc private func clearHistory() {
@@ -1036,10 +1140,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
 
     @objc private func updateDiagnostics() { DispatchQueue.main.async { self.refreshDiagnostics() } }
 
+    @objc private func revealApplication() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+
     @objc private func requestAccessibility() {
+        Self.openInputAccess()
+        refreshDiagnostics()
+    }
+
+    static func openInputAccess() {
         let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-        refreshDiagnostics()
+        if let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(pane)
+        }
     }
 
     @objc private func requestMicrophone() {

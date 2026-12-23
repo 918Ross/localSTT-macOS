@@ -2,6 +2,8 @@ import Foundation
 
 enum MenuLanguage {
     private static let russian = [
+        "Copied to clipboard. Enable Accessibility for LocalSTT.": "Текст в буфере обмена. Разрешите LocalSTT универсальный доступ.",
+        "Enable automatic text input…": "Разрешить автоматический ввод…",
         "Ready": "Готово",
         "Start recording": "Начать запись",
         "Stop and transcribe": "Остановить и распознать",

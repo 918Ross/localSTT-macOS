@@ -40,6 +40,8 @@ In **Settings → General → Interface Language**, choose **English** or **Ру
 
 [App settings and troubleshooting](macos/app/README.md) · [Build from source](macos/README.md#build-from-source)
 
+**Source build 1.1.0** adds sentence-based live typing, dictionary management, history retention and optional recording review. See the [settings guide](macos/app/README.md#changes-in-the-110-source-build). The DMG above is still 1.0.1.
+
 ## Credits and license
 
 [iFrosta](https://github.com/iFrosta) created the [original LocalSTT project for Windows](https://github.com/iFrosta/localSTT/blob/main/README.md). [918Ross](https://github.com/918Ross) developed and maintains the macOS port. [MIT license](LICENSE)

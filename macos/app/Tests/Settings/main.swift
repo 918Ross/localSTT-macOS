@@ -36,8 +36,8 @@ func views(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(views) }
 let tabs = views(root).compactMap { $0 as? NSTabView }.first!
 let sidebar = views(root).compactMap { $0 as? NSTableView }.first!
 let expected = ["General", "Audio", "Hotkeys", "Text Input", "Voice Commands", "AI Cleanup",
-                "History", "Performance", "API", "Diagnostics", "Advanced"]
-precondition(sidebar.numberOfRows == 11 && tabs.tabViewItems.map(\.label) == expected)
+                "History", "Performance", "API", "Diagnostics", "Advanced", "Dictionary", "Evaluation"]
+precondition(sidebar.numberOfRows == 13 && tabs.tabViewItems.map(\.label) == expected)
 let controls = views(root) + tabs.tabViewItems.flatMap { views($0.view!) }
 func button(_ title: String) -> NSButton { controls.compactMap { $0 as? NSButton }.first { $0.title == title }! }
 func click(_ control: NSControl) { precondition(control.sendAction(control.action, to: control.target)) }
@@ -134,6 +134,14 @@ for appearance in [NSAppearance.Name.aqua, .darkAqua] {
 
 let save = button("Save"), discard = button("Discard Changes")
 let interval = field("typewrite_interval_seconds"), delay = field("paste_restore_delay_seconds")
+precondition(save.isHiddenOrHasHiddenAncestor)
+interval.stringValue = "0.002"
+NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: interval)
+precondition(!save.isHiddenOrHasHiddenAncestor)
+interval.stringValue = "0.001"
+NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: interval)
+precondition(save.isHiddenOrHasHiddenAncestor)
+precondition(field("eval_keep").intValue == 50 && !defaults.bool(forKey: "eval_recording"))
 precondition(interval.doubleValue == 0.001 && delay.doubleValue == 0.8)
 defaults.set(80, forKey: "typingSpeed")
 click(discard)
@@ -194,7 +202,25 @@ precondition(attempts.count == 2)
 select(6)
 try "{\"ts\":\"first\",\"text\":\"one\"}\ninvalid\n{\"ts\":\"last\",\"text\":\"two\"}\n".write(to: url, atomically: true, encoding: .utf8)
 click(button("Show Recent Transcripts"))
-precondition(field("recentHistory").stringValue == "last\ntwo\n\nfirst\none")
+let historyView = controls.first { $0.identifier?.rawValue == "recentHistory" }!
+let rows = views(historyView)
+precondition(rows.compactMap { ($0 as? NSTextField)?.stringValue } == ["last", "two", "first", "one"])
+precondition(rows.compactMap { $0 as? NSButton }.filter { $0.title == "Copy" }.count == 2)
+let sample = """
+{"ts":"2026-01-01T10:00:00Z","text":"old"}
+malformed
+{"ts":"2026-01-10T10:00:00Z","text":"new"}
+"""
+try sample.write(to: url, atomically: true, encoding: .utf8)
+let records = TranscriptHistory(url: url)
+let now = ISO8601DateFormatter().date(from: "2026-01-11T00:00:00Z")!
+try records.prune(keeping: "forever", now: now)
+let preserved = try String(contentsOf: url, encoding: .utf8)
+precondition(preserved == sample)
+try records.prune(keeping: nil, now: now)
+let remaining = try records.recent()
+let pruned = try String(contentsOf: url, encoding: .utf8)
+precondition(remaining.map(\.text) == ["new"] && pruned.contains("malformed"))
 func dismissClear(_ response: NSApplication.ModalResponse) {
     click(button("Clear History…"))
     let sheet = window.attachedSheet!
@@ -249,7 +275,7 @@ precondition(interfaceLanguage.selectedItem?.representedObject as? String == "en
 precondition(defaults.object(forKey: "interfaceLanguage") == nil)
 precondition(window.title == "LocalSTT Settings")
 precondition(sidebarLabel(2) == "Hotkeys")
-precondition(deliveryMode.itemTitles == ["Type Character by Character", "Paste with ⌘V", "Accessibility (AX)"])
+precondition(deliveryMode.itemTitles == ["Type as Keystrokes", "Paste with ⌘V", "Accessibility (AX)"])
 
 interfaceLanguage.selectItem(at: 1)
 click(discard)
@@ -267,7 +293,7 @@ precondition(observer.changes == ["ru"] && defaults.string(forKey: "interfaceLan
 precondition(defaults.string(forKey: "language") == "de" && language.stringValue == "de")
 precondition(defaults.string(forKey: "deliveryMode") == "paste")
 precondition(deliveryMode.selectedItem?.representedObject as? String == "paste")
-precondition(deliveryMode.itemTitles == ["Посимвольный ввод", "Вставка через ⌘V", "Accessibility (AX)"])
+precondition(deliveryMode.itemTitles == ["Ввод с клавиатуры", "Вставка через ⌘V", "Accessibility (AX)"])
 precondition(microphone.itemTitles.first == "Системный по умолчанию")
 precondition(sidebar.selectedRow == 3 && sidebarLabel(2) == "Горячие клавиши")
 precondition(window.title == "Настройки LocalSTT" && tabs.tabViewItem(at: 9).label == "Диагностика")
@@ -293,4 +319,4 @@ precondition(sidebarLabel(2) == "Hotkeys" && hasLabel("Settings saved."))
 click(save)
 precondition(observer.changes == ["ru", "en"])
 window.close()
-print("PASS: 11 sidebar sections, scrolling and minimum layout, transactional Save/Discard, shortcuts, numeric migration and validation, language choices, recent history and confirmed deletion, and live English/Russian switching")
+print("PASS: 13 sidebar sections, scrolling and minimum layout, transactional Save/Discard, shortcuts, numeric migration and validation, language choices, recent history and confirmed deletion, and live English/Russian switching")
