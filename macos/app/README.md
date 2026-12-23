@@ -15,7 +15,7 @@ Click the microphone icon in the menu bar and choose **Settings…**. The **Save
 - **Advanced** selects Metal or CPU and lets you point LocalSTT at a different recognizer or model. The Whisper model file determines its quantization.
 - **History** enables full transcript history, which is off by default. LocalSTT saves the latest completed transcript to `~/Library/Application Support/LocalSTT/last-transcript.txt`. If you enable history, `history.jsonl` is saved in the same folder.
 
-### Changes in the 1.1.0 source build
+### Changes in 1.1.0
 
 - **History** offers Copy on each recent entry and in its context menu. With history enabled, entries expire after 7 days by default. Choose 1, 3, 7, 14 or 30 days, or Forever. The last transcript is separate.
 - **Dictionary** lists terms and replacement rules. Removing a term blocks it from automatic re-addition. Optionally enable daily updates from up to seven days of local history while the app runs.
@@ -48,7 +48,7 @@ If LocalSTT only copies text to the clipboard and **Diagnostics** shows that Acc
 - В **AI Cleanup** можно настроить обработку текста через локальный Ollama. **Voice Commands** использует действия из `commands.json`. В **Advanced** можно выбрать Metal или CPU и указать пути к движку и модели.
 - В **History** можно включить полную историю. По умолчанию она выключена. Последняя завершённая диктовка сохраняется в `~/Library/Application Support/LocalSTT/last-transcript.txt`. При включённой истории в той же папке создаётся `history.jsonl`.
 
-### Изменения в сборке 1.1.0 из исходников
+### Изменения в 1.1.0
 
 - В **Истории** можно скопировать запись кнопкой или через контекстное меню. При включённой истории срок хранения по умолчанию составляет 7 дней. Доступны 1, 3, 7, 14, 30 дней и бессрочное хранение. Последняя диктовка хранится отдельно.
 - В **Словаре** можно удалить термин или замену. Удалённый термин блокируется для автодобавления. По желанию приложение раз в сутки обновляет словарь по локальной истории за последние семь дней.

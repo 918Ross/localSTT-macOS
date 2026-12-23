@@ -6,9 +6,9 @@
 
 LocalSTT requires Apple Silicon and macOS 14 or later. The disk image bundles the menu bar app, the whisper.cpp Metal engine, multilingual Whisper large-v3-turbo Q5_0, and Silero VAD. Speech recognition works offline from the first launch.
 
-[Download LocalSTT 1.0.1 for Apple Silicon](https://github.com/918Ross/localSTT-macOS/releases/download/macos-v1.0.1/LocalSTT-v1.0.1-macos-arm64.dmg) · [Release and checksum](https://github.com/918Ross/localSTT-macOS/releases/tag/macos-v1.0.1)
+[Download LocalSTT 1.1.0 for Apple Silicon](https://github.com/918Ross/localSTT-macOS/releases/download/macos-v1.1.0/LocalSTT-v1.1.0-macos-arm64.dmg) · [Release and checksum](https://github.com/918Ross/localSTT-macOS/releases/tag/macos-v1.1.0)
 
-1. Download the DMG and checksum to the same folder and run `shasum -a 256 -c LocalSTT-v1.0.1-macos-arm64.dmg.sha256` there.
+1. Download the DMG and checksum to the same folder and run `shasum -a 256 -c LocalSTT-v1.1.0-macos-arm64.dmg.sha256` there.
 2. Quit any running copy via **Quit LocalSTT**. Open the disk image, drag **LocalSTT** to **Applications**, eject the image, and launch LocalSTT from Applications.
 3. Open **Settings… → Diagnostics** from the microphone menu. Allow **Microphone** to record and **Accessibility** to enter text into the focused editor.
 4. Click an editable field. Press **Control–Option–Space**, speak, then press the shortcut again. You can also hold it while speaking and release it to finish. In **Text Input**, choose paste with **⌘V** to insert the entire phrase at once.
@@ -19,9 +19,9 @@ If Gatekeeper blocks the first launch, verify the download and follow Apple’s 
 
 ## Установка на macOS
 
-Нужен Mac с Apple Silicon и macOS 14 или новее. В образ входят Whisper large-v3-turbo, Silero VAD и движок Metal. [Скачать LocalSTT 1.0.1 для Apple Silicon](https://github.com/918Ross/localSTT-macOS/releases/download/macos-v1.0.1/LocalSTT-v1.0.1-macos-arm64.dmg) · [Релиз и контрольная сумма](https://github.com/918Ross/localSTT-macOS/releases/tag/macos-v1.0.1)
+Нужен Mac с Apple Silicon и macOS 14 или новее. В образ входят Whisper large-v3-turbo, Silero VAD и движок Metal. [Скачать LocalSTT 1.1.0 для Apple Silicon](https://github.com/918Ross/localSTT-macOS/releases/download/macos-v1.1.0/LocalSTT-v1.1.0-macos-arm64.dmg) · [Релиз и контрольная сумма](https://github.com/918Ross/localSTT-macOS/releases/tag/macos-v1.1.0)
 
-Скачайте DMG и контрольную сумму в одну папку и выполните в ней команду `shasum -a 256 -c LocalSTT-v1.0.1-macos-arm64.dmg.sha256`. Завершите запущенную копию через **Quit LocalSTT**, перетащите **LocalSTT** в папку **Программы**, извлеките образ и откройте приложение.
+Скачайте DMG и контрольную сумму в одну папку и выполните в ней команду `shasum -a 256 -c LocalSTT-v1.1.0-macos-arm64.dmg.sha256`. Завершите запущенную копию через **Quit LocalSTT**, перетащите **LocalSTT** в папку **Программы**, извлеките образ и откройте приложение.
 
 В меню микрофона выберите **Settings… → Diagnostics** и разрешите приложению доступ к микрофону и универсальному доступу. Поставьте курсор в поле ввода. Нажмите **⌃⌥Space**, продиктуйте фразу и нажмите сочетание ещё раз. Для вставки фразы целиком выберите вставку через **⌘V** в разделе **Text Input**. [Настройки и горячие клавиши](app/README.md)
 
