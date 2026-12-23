@@ -105,21 +105,25 @@ bool modifiers_down() {
     return false;
 }
 
-std::size_t type_text(Target target, std::wstring_view text, double interval_seconds) {
+std::size_t type_text(Target target, std::wstring_view text, double interval_seconds, std::size_t burst) {
+    // One SendInput call per burst: the per-character sleep used to cap typing at the
+    // system timer rate (about 64 characters a second), whatever the interval said.
+    burst = std::max<std::size_t>(1, burst);
     std::size_t sent = 0;
+    std::vector<INPUT> inputs;
+    inputs.reserve((burst + 1) * 2);
     while (sent < text.size()) {
         if (!target_matches(target) || modifiers_down()) break;
-        std::array<INPUT, 4> inputs{};
-        std::size_t units = 1;
-        // Send surrogate pairs in a single SendInput call, never split them on focus loss.
-        const wchar_t ch = text[sent];
-        if (ch >= 0xd800 && ch <= 0xdbff && sent + 1 < text.size()
-            && text[sent + 1] >= 0xdc00 && text[sent + 1] <= 0xdfff) units = 2;
+        std::size_t units = std::min(burst, text.size() - sent);
+        // Keep a surrogate pair inside one call, never split it on focus loss.
+        const wchar_t last = text[sent + units - 1];
+        if (last >= 0xd800 && last <= 0xdbff && sent + units < text.size()) ++units;
+        inputs.clear();
         for (std::size_t i = 0; i < units; ++i) {
-            inputs[2 * i] = key(0, text[sent + i], KEYEVENTF_UNICODE);
-            inputs[2 * i + 1] = key(0, text[sent + i], KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+            inputs.push_back(key(0, text[sent + i], KEYEVENTF_UNICODE));
+            inputs.push_back(key(0, text[sent + i], KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
         }
-        const UINT count = static_cast<UINT>(units * 2);
+        const UINT count = static_cast<UINT>(inputs.size());
         const UINT accepted = SendInput(count, inputs.data(), sizeof(INPUT));
         if (accepted != count) {
             // A partial insertion must not leave the Unicode key held down.
@@ -132,7 +136,7 @@ std::size_t type_text(Target target, std::wstring_view text, double interval_sec
             break;
         }
         sent += units;
-        delay(interval_seconds);
+        if (sent < text.size()) delay(interval_seconds);
     }
     return sent;
 }
@@ -353,22 +357,25 @@ std::vector<float> Recorder::snapshot(double offset, double max_seconds) const {
     return result;
 }
 
-double Recorder::tail_silence(double threshold, double max_seconds) const {
+double tail_silence(const float* samples, std::size_t count, double threshold, double max_seconds) {
     if (!std::isfinite(threshold) || !std::isfinite(max_seconds) || max_seconds <= 0) return 0;
-    std::lock_guard lock(impl_->samples_mutex);
-    if (!impl_->error.empty()) throw std::runtime_error(impl_->error);
     constexpr std::size_t window = sample_rate / 20; // 50 ms RMS, matching the Python implementation.
-    const auto limit = static_cast<std::size_t>(std::min(max_seconds * sample_rate,
-                                                       static_cast<double>(impl_->samples.size())));
+    const auto limit = static_cast<std::size_t>(std::min(max_seconds * sample_rate, static_cast<double>(count)));
     std::size_t silent = 0;
     while (silent + window <= limit) {
         double energy = 0;
-        const auto end = impl_->samples.size() - silent;
-        for (std::size_t i = end - window; i < end; ++i) energy += impl_->samples[i] * impl_->samples[i];
+        const auto end = count - silent;
+        for (std::size_t i = end - window; i < end; ++i) energy += samples[i] * samples[i];
         if (std::sqrt(energy / window) >= threshold) break;
         silent += window;
     }
     return static_cast<double>(silent) / sample_rate;
+}
+
+double Recorder::tail_silence(double threshold, double max_seconds) const {
+    std::lock_guard lock(impl_->samples_mutex);
+    if (!impl_->error.empty()) throw std::runtime_error(impl_->error);
+    return localstt::tail_silence(impl_->samples.data(), impl_->samples.size(), threshold, max_seconds);
 }
 
 Json Recorder::devices() {
